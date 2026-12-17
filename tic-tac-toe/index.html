@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tic tac toe</title>
+<meta name="claude:search" content="A playable tic tac toe game for the browser. Play noughts and crosses against the computer on easy or unbeatable difficulty, or against a friend on the same device. Chunky toy-like board on a sunny yellow ground with coral crosses and teal noughts, a running score, undo and keyboard play.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffd23f,#1d1a3a);--ink:light-dark(#2a1e05,#f5f0ff);--box:light-dark(#fff6d6,#2c2858);--cell:light-dark(#ffffff,#3a3570);--x:#ee4266;--o:light-dark(#0d9488,#3bceac);--line:light-dark(#2a1e05,#ffd23f);--soft:light-dark(#00000014,#ffffff14)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Fredoka,system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 16px 32px}
+h1{font-size:clamp(32px,7vw,52px);line-height:1.05;margin:0 0 4px;font-weight:700;letter-spacing:-.5px}
+.sub{margin:0 0 20px;opacity:.75}
+.housing{width:min(100%,460px);background:var(--box);border-radius:28px;padding:18px;box-shadow:0 8px 0 var(--soft),0 20px 40px #0002}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.seg{display:flex;background:var(--soft);border-radius:999px;padding:4px;flex:1 1 auto}
+.seg button{flex:1;border:0;background:none;color:var(--ink);font:500 15px Fredoka,sans-serif;min-height:40px;border-radius:999px;cursor:pointer;padding:0 12px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--cell);box-shadow:0 2px 0 var(--soft)}
+.score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px;text-align:center}
+.score div{background:var(--cell);border-radius:16px;padding:8px 4px;border:3px solid transparent;transition:border-color .2s}
+.score div.on{border-color:currentColor}
+.score b{display:block;font-size:28px;line-height:1.1}
+.score span{font-size:14px;opacity:.8}
+#sx{color:var(--x)}#so{color:var(--o)}#sd b,#sd span{color:var(--ink)}
+.board{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;aspect-ratio:1}
+.cell{border:0;background:var(--cell);border-radius:18px;cursor:pointer;padding:12%;display:grid;place-items:center;box-shadow:0 5px 0 var(--soft);transition:transform .1s}
+.cell:hover:not(:disabled){transform:translateY(-2px)}
+.cell:active:not(:disabled){transform:translateY(2px);box-shadow:0 2px 0 var(--soft)}
+.cell:disabled{cursor:default}
+.cell:focus-visible,.seg button:focus-visible,.acts button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.cell svg{width:100%;height:100%;overflow:visible}
+.cell path,.cell circle{fill:none;stroke-width:14;stroke-linecap:round;stroke-dasharray:300;stroke-dashoffset:300;animation:draw .35s ease-out forwards}
+.cell .x path{stroke:var(--x)}.cell .x path+path{animation-delay:.12s}
+.cell .o circle{stroke:var(--o)}
+.cell.win{animation:pop .5s ease-out}
+.cell.dim svg{opacity:.3}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes pop{50%{transform:scale(1.08)}}
+#strike{position:absolute;inset:0;pointer-events:none;width:100%;height:100%}
+#strike line{stroke:var(--line);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:60;stroke-dashoffset:60;animation:draw .4s .25s ease-out forwards}
+.status{text-align:center;font-size:22px;font-weight:700;margin:16px 0 12px;min-height:33px}
+.status .x{color:var(--x)}.status .o{color:var(--o)}
+.acts{display:flex;gap:8px}
+.acts button{flex:1;min-height:48px;border:0;border-radius:16px;font:700 17px Fredoka,sans-serif;cursor:pointer;background:var(--ink);color:var(--box)}
+.acts button.ghost{background:var(--soft);color:var(--ink)}
+.acts button:disabled{opacity:.4;cursor:default}
+.hint{font-size:14px;opacity:.7;margin-top:16px;text-align:center}
+@media(prefers-reduced-motion:reduce){*{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}}
+</style>
+</head>
+<body>
+<h1>Tic tac toe</h1>
+<p class="sub">Three in a row wins.</p>
+<main class="housing">
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Opponent">
+      <button id="m-cpu" aria-pressed="true">vs Computer</button>
+      <button id="m-2p" aria-pressed="false">2 Players</button>
+    </div>
+    <div class="seg" id="diff" role="group" aria-label="Difficulty">
+      <button id="d-easy" aria-pressed="false">Easy</button>
+      <button id="d-hard" aria-pressed="true">Unbeatable</button>
+    </div>
+  </div>
+  <div class="score">
+    <div id="sx"><b id="nx">0</b><span id="lx">You (X)</span></div>
+    <div id="sd"><b id="nd">0</b><span>Draws</span></div>
+    <div id="so"><b id="no">0</b><span id="lo">Computer (O)</span></div>
+  </div>
+  <div class="board" id="board" role="grid" aria-label="Game board"></div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="acts">
+    <button class="ghost" id="undo">Undo</button>
+    <button id="next">New round</button>
+  </div>
+</main>
+<p class="hint">Tip: use keys 1–9 to play. Players swap who goes first each round.</p>
+<script>
+{
+const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const X='<svg class="x" viewBox="0 0 100 100"><path d="M18 18 82 82"/><path d="M82 18 18 82"/></svg>';
+const O='<svg class="o" viewBox="0 0 100 100"><circle cx="50" cy="50" r="34" transform="rotate(-90 50 50)"/></svg>';
+const $=id=>document.getElementById(id);
+let S={board:Array(9).fill(''),hist:[],mode:'cpu',diff:'hard',first:'X',score:{X:0,O:0,D:0},over:false,drawn:[]};
+let cpuTimer=null;
+
+const winner=b=>{for(const l of LINES){const[a,c,d]=l;if(b[a]&&b[a]===b[c]&&b[a]===b[d])return{p:b[a],l}}return b.every(Boolean)?{p:'D'}:null};
+const turn=()=>{const n=S.board.filter(Boolean).length;return n%2===0?S.first:(S.first==='X'?'O':'X')};
+
+function minimax(b,me,p,depth){
+  const w=winner(b);
+  if(w)return w.p==='D'?0:(w.p===me?10-depth:depth-10);
+  let best=p===me?-99:99;
+  for(let i=0;i<9;i++)if(!b[i]){b[i]=p;const s=minimax(b,me,p==='X'?'O':'X',depth+1);b[i]='';best=p===me?Math.max(best,s):Math.min(best,s)}
+  return best;
+}
+function cpuMove(){
+  const b=S.board.slice(),me='O',free=b.map((v,i)=>v?-1:i).filter(i=>i>=0);
+  if(S.diff==='easy'&&Math.random()<.7)return free[Math.floor(Math.random()*free.length)];
+  let best=-99,moves=[];
+  for(const i of free){b[i]=me;const s=minimax(b,me,'X',1);b[i]='';if(s>best){best=s;moves=[i]}else if(s===best)moves.push(i)}
+  return moves[Math.floor(Math.random()*moves.length)];
+}
+
+function play(i){
+  if(S.over||S.board[i])return;
+  S.hist.push(i);S.board[i]=turn();S.drawn=[];
+  const w=winner(S.board);
+  if(w){S.over=true;S.score[w.p]++}
+  render(i);
+  if(!S.over&&S.mode==='cpu'&&turn()==='O'){clearTimeout(cpuTimer);cpuTimer=setTimeout(()=>play(cpuMove()),420)}
+}
+function undo(){
+  clearTimeout(cpuTimer);
+  if(!S.hist.length)return;
+  const w=winner(S.board);if(w)S.score[w.p]--;
+  S.over=false;
+  const pop=()=>{const i=S.hist.pop();if(i!=null)S.board[i]=''};
+  pop();
+  if(S.mode==='cpu'&&turn()==='O'&&S.hist.length)pop();
+  if(S.mode==='cpu'&&turn()==='O'){render();cpuTimer=setTimeout(()=>play(cpuMove()),420);return}
+  render();
+}
+function newRound(swap=true){
+  clearTimeout(cpuTimer);
+  if(swap&&S.hist.length)S.first=S.first==='X'?'O':'X';
+  S.board=Array(9).fill('');S.hist=[];S.over=false;
+  render();
+  if(S.mode==='cpu'&&turn()==='O')cpuTimer=setTimeout(()=>play(cpuMove()),500);
+}
+
+function render(fresh){
+  const w=winner(S.board),line=w&&w.l;
+  $('board').innerHTML=S.board.map((v,i)=>{
+    const cls=['cell',line?(line.includes(i)?'win':'dim'):''].join(' ');
+    const art=v==='X'?X:v==='O'?O:'';
+    const busy=S.over||v||(S.mode==='cpu'&&turn()==='O');
+    return `<button class="${cls}" data-i="${i}" ${busy?'disabled':''} aria-label="Square ${i+1}${v?', '+v:''}">${art}</button>`;
+  }).join('')+(line?strike(line):'');
+  // don't replay the draw animation on squares that were already there
+  document.querySelectorAll('.cell').forEach((c,i)=>{if(i!==fresh)c.querySelectorAll('path,circle').forEach(p=>{p.style.animation='none';p.style.strokeDashoffset=0})});
+  const cpu=S.mode==='cpu',t=turn();
+  $('lx').textContent=cpu?'You (X)':'Player X';
+  $('lo').textContent=cpu?'Computer (O)':'Player O';
+  $('nx').textContent=S.score.X;$('no').textContent=S.score.O;$('nd').textContent=S.score.D;
+  $('sx').classList.toggle('on',!S.over&&t==='X');$('so').classList.toggle('on',!S.over&&t==='O');
+  let msg;
+  if(w)msg=w.p==='D'?"It's a draw!":cpu?(w.p==='X'?'<span class="x">You win!</span>':'<span class="o">Computer wins!</span>'):`<span class="${w.p.toLowerCase()}">${w.p} wins!</span>`;
+  else msg=cpu?(t==='X'?'<span class="x">Your turn</span>':'<span class="o">Computer is thinking…</span>'):`<span class="${t.toLowerCase()}">${t}</span> to move`;
+  $('status').innerHTML=msg;
+  $('undo').disabled=!S.hist.length;
+  $('diff').style.display=cpu?'':'none';
+  $('m-cpu').setAttribute('aria-pressed',cpu);$('m-2p').setAttribute('aria-pressed',!cpu);
+  $('d-easy').setAttribute('aria-pressed',S.diff==='easy');$('d-hard').setAttribute('aria-pressed',S.diff==='hard');
+}
+function strike(l){
+  const c=i=>[(i%3)*33.33+16.67,Math.floor(i/3)*33.33+16.67];
+  let[a,b]=[c(l[0]),c(l[2])];
+  const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy),e=9/len;
+  return `<svg id="strike" viewBox="0 0 100 100"><line x1="${a[0]-dx*e}" y1="${a[1]-dy*e}" x2="${b[0]+dx*e}" y2="${b[1]+dy*e}"/></svg>`;
+}
+
+$('board').addEventListener('click',e=>{const c=e.target.closest('.cell');if(c&&!c.disabled)play(+c.dataset.i)});
+$('undo').addEventListener('click',undo);
+$('next').addEventListener('click',()=>newRound());
+const setMode=m=>{if(S.mode===m)return;S.mode=m;S.score={X:0,O:0,D:0};S.first='X';newRound(false)};
+$('m-cpu').addEventListener('click',()=>setMode('cpu'));
+$('m-2p').addEventListener('click',()=>setMode('2p'));
+const setDiff=d=>{S.diff=d;render()};
+$('d-easy').addEventListener('click',()=>setDiff('easy'));
+$('d-hard').addEventListener('click',()=>setDiff('hard'));
+addEventListener('keydown',e=>{
+  if(e.target.closest('input,textarea'))return;
+  const n=+e.key;
+  if(n>=1&&n<=9){const c=document.querySelector(`.cell[data-i="${n-1}"]`);if(c&&!c.disabled)play(n-1)}
+  else if(e.key==='n'||e.key==='N')newRound();
+  else if((e.key==='z'||e.key==='u')&&!e.metaKey&&!e.ctrlKey)undo();
+});
+
+const start=d=>{
+  if(d&&Array.isArray(d.board)&&d.board.length===9)S={...S,...d};
+  render();
+  if(!S.over&&S.mode==='cpu'&&turn()==='O')cpuTimer=setTimeout(()=>play(cpuMove()),500);
+};
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
